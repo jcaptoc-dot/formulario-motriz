@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Puzzle Acciones Motrices</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background: #f7f7fb; }
+  h1 { font-size: 20px; margin-bottom: 8px; }
+  .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .pool, .board { background: #fff; border: 1px solid #ccc; border-radius: 12px; padding: 16px; }
+  .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .card { background: #eef3ff; border: 1px solid #cfe0ff; border-radius: 10px; padding: 10px; cursor: grab; }
+  .card.dragging { opacity: 0.7; }
+  .category { background: #f1f1f6; border: 2px dashed #c9c9d9; border-radius: 12px; padding: 10px; min-height: 80px; display: grid; gap: 6px; }
+  .category.correct { border-color: #63c174; background: #ecfff0; }
+  .category.wrong { border-color: #e26d6d; background: #fff0f0; }
+  .cat-header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+  .cat-title { font-weight: 600; }
+  .cat-initial { background: #222; color: #fff; font-size: 12px; padding: 2px 6px; border-radius: 6px; }
+  .footer { margin-top: 16px; display: flex; gap: 8px; }
+  button { padding: 10px 12px; border: none; border-radius: 8px; cursor: pointer; }
+  .btn-check { background: #4b7bec; color: #fff; }
+  .btn-reset { background: #ddd; }
+  .code { margin-top: 10px; font-size: 18px; font-weight: 700; letter-spacing: 2px; display: none; }
+  .code.show { display: block; }
+</style>
+</head>
+<body>
+  <h1>Clasifica las acciones motrices en su categoría</h1>
+  <p>Arrastra cada acción a su categoría. Cuando todo esté correcto, verás el código formado por las iniciales.</p>
+
+  <div class="wrap">
+    <div class="pool">
+      <strong>Acciones:</strong>
+      <div id="cards" class="cards"></div>
+    </div>
+
+    <div class="board">
+      <strong>Categorías:</strong>
+      <div id="categories"></div>
+      <div class="footer">
+        <button class="btn-check" id="checkBtn">Comprobar</button>
+        <button class="btn-reset" id="resetBtn">Reiniciar</button>
+      </div>
+      <div id="code" class="code"></div>
+    </div>
+  </div>
+
+<script>
+const CATEGORIES = [
+  { id: "DES", title: "Desplazamientos", initial: "D" },
+  { id: "SAL", title: "Saltos", initial: "S" },
+  { id: "GIR", title: "Giros", initial: "G" },
+  { id: "LAN", title: "Lanzamientos", initial: "L" },
+  { id: "REC", title: "Recepciones", initial: "R" },
+  { id: "EQU", title: "Equilibrio", initial: "E" },
+];
+const CODE_ORDER = ["DES","SAL","GIR","LAN","REC","EQU"]; // DSGLRE
+
+const ACTIONS = [
+  { id: "a1", text: "Correr", correctCat: "DES" },
+  { id: "a2", text: "Saltar a la comba", correctCat: "SAL" },
+  { id: "a3", text: "Rodar en el suelo", correctCat: "GIR" },
+  { id: "a4", text: "Lanzar una pelota a diana", correctCat: "LAN" },
+  { id: "a5", text: "Recibir un pase con control", correctCat: "REC" },
+  { id: "a6", text: "Mantener el equilibrio en banco sueco", correctCat: "EQU" },
+];
+
+const cardsEl = document.getElementById("cards");
+const catsEl = document.getElementById("categories");
+const checkBtn = document.getElementById("checkBtn");
+const resetBtn = document.getElementById("resetBtn");
+const codeEl = document.getElementById("code");
+
+function shuffle(arr){ return arr.map(v=>[Math.random(), v]).sort((a,b)=>a[0]-b[0]).map(pair=>pair[1]); }
+
+function render() {
+  cardsEl.innerHTML = "";
+  shuffle(ACTIONS).forEach(a => {
+    const c = document.createElement("div");
+    c.className = "card";
+    c.draggable = true;
+    c.id = a.id;
+    c.textContent = a.text;
+    c.setAttribute("data-correct", a.correctCat);
+    c.addEventListener("dragstart", onDragStart);
+    c.addEventListener("dragend", onDragEnd);
+    cardsEl.appendChild(c);
+  });
+
+  catsEl.innerHTML = "";
+  CATEGORIES.forEach(cat => {
+    const wrap = document.createElement("div");
+    const header = document.createElement("div");
+    header.className = "cat-header";
+    const title = document.createElement("span");
+    title.className = "cat-title";
+    title.textContent = cat.title;
+    const badge = document.createElement("span");
+    badge.className = "cat-initial";
+    badge.textContent = cat.initial;
+    header.appendChild(title); header.appendChild(badge);
+
+    const zone = document.createElement("div");
+    zone.className = "category";
+    zone.id = cat.id;
+    zone.setAttribute("data-cat", cat.id);
+    zone.addEventListener("dragover", e => e.preventDefault());
+    zone.addEventListener("drop", onDrop);
+
+    wrap.appendChild(header);
+    wrap.appendChild(zone);
+    catsEl.appendChild(wrap);
+  });
+
+  codeEl.classList.remove("show");
+  codeEl.textContent = "";
+}
+
+function onDragStart(e) {
+  e.dataTransfer.setData("text/plain", e.target.id);
+  e.target.classList.add("dragging");
+}
+function onDragEnd(e) { e.target.classList.remove("dragging"); }
+function onDrop(e) {
+  e.preventDefault();
+  const id = e.dataTransfer.getData("text/plain");
+  const card = document.getElementById(id);
+  e.currentTarget.appendChild(card);
+}
+
+function check() {
+  let allCorrect = true;
+  ACTIONS.forEach(a => {
+    const card = document.getElementById(a.id);
+    const parentCat = card.parentElement?.getAttribute("data-cat");
+    if (parentCat !== a.correctCat) allCorrect = false;
+  });
+  if (allCorrect) revealCode();
+}
+
+function revealCode() {
+  const code = CODE_ORDER.map(id => {
+    const cat = CATEGORIES.find(c => c.id === id);
+    return cat.initial;
+  }).join("");
+  codeEl.textContent = "Código: " + code;
+  codeEl.classList.add("show");
+}
+
+function reset() { render(); }
+
+checkBtn.addEventListener("click", check);
+resetBtn.addEventListener("click", reset);
+
+render();
+</script>
+</body>
+</html>
